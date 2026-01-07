@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Velocity Drift 3D - Android Edition</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial', sans-serif; touch-action: none; }
+        #ui { position: absolute; top: 20px; left: 20px; color: white; text-shadow: 2px 2px #000; pointer-events: none; z-index: 10; }
+        
+        /* Mobile Joystick */
+        #joystick-wrapper { position: absolute; bottom: 40px; left: 40px; width: 120px; height: 120px; background: rgba(255,255,255,0.1); border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); }
+        #joystick-stick { position: absolute; top: 35px; left: 35px; width: 50px; height: 50px; background: white; border-radius: 50%; opacity: 0.8; }
+        
+        /* Gas Pedal */
+        #gas-btn { position: absolute; bottom: 40px; right: 40px; width: 100px; height: 100px; background: rgba(0,255,0,0.2); border: 3px solid #0f0; border-radius: 20px; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+        
+        /* Achievement Toast */
+        #toast { position: absolute; top: -100px; left: 50%; transform: translateX(-50%); background: gold; padding: 10px 20px; border-radius: 20px; transition: 0.5s; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div id="speed">SPEED: 0 KM/H</div>
+        <div id="best">BEST LAP: --:--</div>
+    </div>
+
+    <div id="toast">🏆 ACHIEVEMENT UNLOCKED!</div>
+
+    <div id="joystick-wrapper"><div id="joystick-stick"></div></div>
+    <div id="gas-btn">GAS</div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- 1. INITIALIZATION ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb); // Sky Blue
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Lights
+        const sun = new THREE.DirectionalLight(0xffffff, 1);
+        sun.position.set(10, 20, 10);
+        scene.add(sun, new THREE.AmbientLight(0x404040));
+
+        // --- 2. THE WORLD ---
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.MeshStandardMaterial({color: 0x222222}));
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        // Simple Car Placeholder (Replace with GLTF later)
+        const car = new THREE.Group();
+        const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 2.5), new THREE.MeshStandardMaterial({color: 0xff0000}));
+        carBody.position.y = 0.5;
+        car.add(carBody);
+        scene.add(car);
+
+        // --- 3. PHYSICS & CONTROLS ---
+        let speed = 0, angle = 0, moveX = 0, isGas = false;
+        const keys = {};
+
+        // Keyboard Logic (Desktop)
+        window.onkeydown = (e) => keys[e.code] = true;
+        window.onkeyup = (e) => keys[e.code] = false;
+
+        // Joystick Logic (Mobile)
+        const stick = document.getElementById('joystick-stick');
+        const wrapper = document.getElementById('joystick-wrapper');
+        
+        wrapper.addEventListener('touchmove', (e) => {
+            const touch = e.touches[0];
+            const rect = wrapper.getBoundingClientRect();
+            let x = (touch.clientX - (rect.left + 60)) / 60;
+            moveX = Math.max(-1, Math.min(1, x));
+            stick.style.transform = translateX(${moveX * 30}px);
+        });
+
+        wrapper.addEventListener('touchend', () => {
+            moveX = 0;
+            stick.style.transform = translateX(0px);
+        });
+
+        // Gas Button
+        const gasBtn = document.getElementById('gas-btn');
+        gasBtn.addEventListener('touchstart', () => { isGas = true; if(navigator.vibrate) navigator.vibrate(20); });
+        gasBtn.addEventListener('touchend', () => isGas = false);
+
+        // --- 4. ENGINE LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Movement Logic
+            if (keys['ArrowUp'] || isGas) speed += 0.006;
+            if (keys['ArrowDown']) speed -= 0.006;
+
+            // Steering (Speed-dependent)
+            let turnSpeed = 0.04 * (Math.abs(speed) * 4);
+            if (keys['ArrowLeft']) angle += turnSpeed;
+            if (keys['ArrowRight']) angle -= turnSpeed;
+            if (moveX !== 0) angle -= moveX * turnSpeed;
+
+            // Apply Physics
+            speed *= 0.98; // Friction
+            car.rotation.y = angle;
+            car.position.x += Math.sin(angle) * speed;
+            car.position.z += Math.cos(angle) * speed;
+
+            // Camera Follow
+            const camOffset = new THREE.Vector3(Math.sin(angle) * -7, 4, Math.cos(angle) * -7);
+            camera.position.copy(car.position).add(camOffset);
+            camera.lookAt(car.position);
+
+            // UI Update
+            document.getElementById('speed').innerText = SPEED: ${Math.floor(speed * 500)} KM/H;
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Handle Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
